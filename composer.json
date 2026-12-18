@@ -46,5 +46,16 @@
             "type": "path",
             "url": "./packages/*"
         }
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "T13Forms\\Sitepackage\\Tests\\": "packages/sitepackage/Tests/"
+        }
+    },
+    "scripts": {
+        "test:php": "phpunit"
     }
 }

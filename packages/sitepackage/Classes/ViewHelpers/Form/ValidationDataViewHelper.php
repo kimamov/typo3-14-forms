@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace T13Forms\Sitepackage\ViewHelpers\Form;
 
+use T13Forms\Sitepackage\Validation\ClientMirroredValidatorInterface;
 use TYPO3\CMS\Form\Domain\Model\FormElements\FormElementInterface;
 use TYPO3\CMS\Form\Domain\Runtime\FormRuntime;
 use TYPO3\CMS\Form\Service\TranslationService;
@@ -19,6 +20,12 @@ use TYPO3Fluid\Fluid\Core\ViewHelper\AbstractViewHelper;
  *   1. Custom validationErrorMessages on the element (form editor)
  *   2. XLIFF translation files (localized defaults)
  *   3. If neither yields a message, the client-side validators use their own fallbacks.
+ *
+ * Validators without a FormLayer client equivalent (custom PHP validators,
+ * or core validators such as Text) are emitted with `"server": true`. The
+ * browser skips them and leaves them to server validation and the submit.
+ * A custom validator that does have a client twin implements
+ * ClientMirroredValidatorInterface.
  *
  * Usage in Fluid:
  *   <div data-validate="{sitepackage:form.validationData(element: element)}">
@@ -62,6 +69,16 @@ final class ValidationDataViewHelper extends AbstractViewHelper
         'FileSize' => 1505305752,
     ];
 
+    /**
+     * Validator types FormLayer's client registers by default
+     * (registerDefaultValidators()).
+     */
+    private const CLIENT_VALIDATOR_TYPES = [
+        'NotEmpty', 'StringLength', 'EmailAddress', 'RegularExpression', 'NumberRange',
+        'Integer', 'Float', 'Alphanumeric', 'Number', 'DateTime', 'DateRange', 'FileSize',
+        'Count', 'MimeType', 'Equals', 'DateNotBefore', 'AtLeastOne',
+    ];
+
     private const FILTERED_OPTIONS = ['is_required'];
 
     public function __construct(
@@ -85,9 +102,7 @@ final class ValidationDataViewHelper extends AbstractViewHelper
 
         $validatorData = [];
         foreach ($element->getValidators() as $validator) {
-            $shortName = (new \ReflectionClass($validator))->getShortName();
-            $identifier = self::VALIDATOR_CLASS_MAP[$shortName]
-                ?? str_replace('Validator', '', $shortName);
+            $identifier = self::clientType($validator);
 
             $options = $validator->getOptions();
             $options = array_filter(
@@ -107,6 +122,9 @@ final class ValidationDataViewHelper extends AbstractViewHelper
             if ($options !== []) {
                 $entry['options'] = $options;
             }
+            if (!self::hasClientValidator($validator, $identifier)) {
+                $entry['server'] = true;
+            }
             $validatorData[] = $entry;
         }
 
@@ -115,6 +133,24 @@ final class ValidationDataViewHelper extends AbstractViewHelper
         }
 
         return json_encode($validatorData, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * The `type` FormLayer knows the validator by.
+     */
+    private static function clientType(object $validator): string
+    {
+        if ($validator instanceof ClientMirroredValidatorInterface) {
+            return $validator::getClientValidatorType();
+        }
+        $shortName = (new \ReflectionClass($validator))->getShortName();
+        return self::VALIDATOR_CLASS_MAP[$shortName] ?? preg_replace('/Validator$/', '', $shortName);
+    }
+
+    private static function hasClientValidator(object $validator, string $type): bool
+    {
+        return $validator instanceof ClientMirroredValidatorInterface
+            || in_array($type, self::CLIENT_VALIDATOR_TYPES, true);
     }
 
     /**

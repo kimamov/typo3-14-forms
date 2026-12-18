@@ -12,7 +12,7 @@
         argumentsToBeExcludedFromQueryString="{form.renderingOptions.argumentsToBeExcludedFromQueryString}"
         additionalParams="{form.renderingOptions.additionalParams}"
         additionalAttributes="{formvh:translateElementProperty(element: form, property: 'fluidAdditionalAttributes')}"
-        data="{ajax: ajaxEnabled}"
+        data="{ajax: ajaxEnabled, 'server-validation': form.renderingOptions.serverValidation}"
     >
         <f:if condition="{form.renderingOptions.useAjax}">
             <f:form.hidden property="__persistenceIdentifier" value="{form.formDefinition.persistenceIdentifier}" />

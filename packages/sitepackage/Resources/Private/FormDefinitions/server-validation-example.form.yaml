@@ -1,0 +1,32 @@
+type: Form
+identifier: server-validation-example
+label: 'Server Validation Example'
+prototypeName: standard
+renderingOptions:
+  submitButtonLabel: Register
+  # Read by FormLayer from data-server-validation on the <form>: run the
+  # client validators first, then ask the server for "server": true rules.
+  # Needs AJAX submission (the "Use AJAX submission" plugin setting).
+  serverValidation: 'client+server'
+
+renderables:
+  - type: Page
+    identifier: page-1
+    label: 'Account'
+    renderables:
+      - type: Text
+        identifier: name
+        label: 'Name'
+        validators:
+          - identifier: NotEmpty
+
+      - type: Email
+        identifier: email
+        label: 'Email address'
+        properties:
+          elementDescription: 'Must not belong to an existing account.'
+        validators:
+          - identifier: NotEmpty
+          - identifier: EmailAddress
+          # PHP only: emitted with "server": true, checked on blur.
+          - identifier: UniqueEmail

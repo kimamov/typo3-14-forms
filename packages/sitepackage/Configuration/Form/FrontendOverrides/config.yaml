@@ -2,6 +2,10 @@ name: t13-forms/frontend-overrides
 label: 'Sitepackage Form Frontend Overrides'
 priority: 200
 
+persistenceManager:
+  allowedExtensionPaths:
+    20: 'EXT:sitepackage/Resources/Private/FormDefinitions/'
+
 prototypes:
   standard:
     formElementsDefinition:
@@ -73,3 +77,9 @@ prototypes:
       Fieldset:
         properties:
           clientVariants: null
+
+    validatorsDefinition:
+      # Server-only example validator: emitted with "server": true by
+      # sitepackage:form.validationData, checked on blur by server validation.
+      UniqueEmail:
+        implementationClassName: T13Forms\Sitepackage\Validation\UniqueEmailValidator
