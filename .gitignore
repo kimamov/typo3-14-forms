@@ -7,4 +7,4 @@ nbproject
 /public/*
 !/public/.htaccess
 /eff
-/node_modules
+/node_modules/.phpunit.result.cache
