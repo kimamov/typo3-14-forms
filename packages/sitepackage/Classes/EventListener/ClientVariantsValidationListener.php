@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace T13Forms\Sitepackage\EventListener;
 
+use T13Forms\Sitepackage\Expression\ClientVariantsResolver;
 use TYPO3\CMS\Core\Attribute\AsEventListener;
-use TYPO3\CMS\Form\Domain\Model\FormElements\FormElementInterface;
 use TYPO3\CMS\Form\Domain\Model\Renderable\AbstractRenderable;
 use TYPO3\CMS\Form\Event\AfterCurrentPageIsResolvedEvent;
-use T13Forms\Sitepackage\Expression\ClientVariantsEvaluator;
 
 /**
  * Disables form elements whose clientVariants conditions are not met,
@@ -16,15 +15,17 @@ use T13Forms\Sitepackage\Expression\ClientVariantsEvaluator;
  *
  * Fires after form state is initialized (submitted values available) but
  * before processSubmittedFormValues() runs validation.
+ *
+ * See ClientVariantsResolver for the rules (containers, hidden means empty).
  */
 #[AsEventListener('t13forms/client-variants-validation')]
 final class ClientVariantsValidationListener
 {
-    private readonly ClientVariantsEvaluator $evaluator;
+    private readonly ClientVariantsResolver $resolver;
 
     public function __construct()
     {
-        $this->evaluator = new ClientVariantsEvaluator();
+        $this->resolver = new ClientVariantsResolver();
     }
 
     public function __invoke(AfterCurrentPageIsResolvedEvent $event): void
@@ -36,86 +37,19 @@ final class ClientVariantsValidationListener
             return;
         }
 
-        $formValues = $this->collectFormValues($formRuntime);
-
-        foreach ($formRuntime->getFormDefinition()->getPages() as $page) {
-            foreach ($page->getElementsRecursively() as $element) {
-                if ($element instanceof FormElementInterface) {
-                    $this->evaluateElement($element, $formValues);
-                }
-            }
-        }
-    }
-
-    /**
-     * Collects submitted form values by merging the persisted form state
-     * with the current request arguments. Request values take precedence
-     * because the form state is only populated AFTER processSubmittedFormValues(),
-     * which runs after this event.
-     *
-     * @return array<string, string>
-     */
-    private function collectFormValues(\TYPO3\CMS\Form\Domain\Runtime\FormRuntime $formRuntime): array
-    {
-        $values = [];
-        $formState = $formRuntime->getFormState();
-        $requestArgs = $formRuntime->getRequest()->getArguments();
-
-        foreach ($formRuntime->getFormDefinition()->getPages() as $page) {
-            foreach ($page->getElementsRecursively() as $element) {
-                $id = $element->getIdentifier();
-                $value = $requestArgs[$id] ?? $formState->getFormValue($id);
-                if (is_string($value)) {
-                    $values[$id] = $value;
-                } elseif (is_array($value)) {
-                    $values[$id] = $value['date'] ?? implode(' ', array_filter($value, 'is_string'));
-                } else {
-                    $values[$id] = (string) ($value ?? '');
-                }
-            }
-        }
-
-        return $values;
-    }
-
-    private function evaluateElement(FormElementInterface $element, array $formValues): void
-    {
-        $properties = $element->getProperties();
-        $clientVariants = $properties['clientVariants'] ?? null;
-
-        if (!is_array($clientVariants) || $clientVariants === []) {
+        $disabled = array_flip($this->resolver->disabledIdentifiers($formRuntime));
+        if ($disabled === []) {
             return;
         }
 
-        $enabled = $this->shouldBeEnabled($clientVariants, $formValues);
-
-        if (!$enabled && $element instanceof AbstractRenderable) {
-            $element->setRenderingOption('enabled', false);
-        }
-    }
-
-    /**
-     * Evaluates variant conditions: the field is enabled if at least one
-     * variant with enabled:true has its condition met.
-     *
-     * @param array<int, array{condition: string, enabled?: bool}> $variants
-     * @param array<string, string> $formValues
-     */
-    private function shouldBeEnabled(array $variants, array $formValues): bool
-    {
-        foreach ($variants as $variant) {
-            $condition = $variant['condition'] ?? '';
-            $variantEnabled = $variant['enabled'] ?? false;
-
-            if ($condition === '' || $variantEnabled !== true) {
-                continue;
-            }
-
-            if ($this->evaluator->evaluate($condition, $formValues)) {
-                return true;
+        foreach ($formRuntime->getFormDefinition()->getPages() as $page) {
+            foreach ($page->getElementsRecursively() as $element) {
+                // Disabling a container is enough for TYPO3 to skip the elements
+                // inside it; they are disabled too so other code sees it directly.
+                if (isset($disabled[$element->getIdentifier()]) && $element instanceof AbstractRenderable) {
+                    $element->setRenderingOption('enabled', false);
+                }
             }
         }
-
-        return false;
     }
 }
